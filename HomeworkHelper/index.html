@@ -437,6 +437,19 @@
             vertical-align: middle;
         }
         .choices { display: flex; flex-direction: column; gap: 8px; }
+
+        /* Vocabulary questions: the definition is the prompt. */
+        .definition {
+            margin: 0 0 12px;
+            padding: 10px 14px;
+            border-left: 3px solid #3498db;
+            background: #f4f8fb;
+            border-radius: 0 6px 6px 0;
+            color: #2c3e50;
+            font-size: 1.05rem;
+            line-height: 1.45;
+        }
+        #options-row.hidden { display: none; }
         .choice {
             display: flex;
             align-items: center;
@@ -767,13 +780,20 @@
                     </button>
                     <ul class="sub-list" id="spelling-sub-list"></ul>
                 </li>
+                <li class="helper-group open" id="vocab-group">
+                    <button class="helper-parent" aria-expanded="true" aria-controls="vocab-sub-list">
+                        <span>Vocabulary</span>
+                        <span class="caret" aria-hidden="true">&#9662;</span>
+                    </button>
+                    <ul class="sub-list" id="vocab-sub-list"></ul>
+                </li>
             </ul>
         </div>
     </aside>
 
     <main class="main">
         <div class="main-top">
-            <h2>Spelling Test</h2>
+            <h2 id="main-title">Spelling Test</h2>
             <p class="subtitle" id="subtitle">Add your spelling words, then take a multiple-choice quiz.</p>
 
             <div class="button-row">
@@ -781,7 +801,7 @@
                 <button class="btn btn-warning" id="reset-btn" style="display:none;">Reset &amp; Randomize</button>
             </div>
 
-            <div class="options-row">
+            <div class="options-row" id="options-row">
                 <div class="mode-row">
                     <span class="mode-label">Quiz style</span>
                     <div class="mode-switch" id="mode-switch" role="radiogroup" aria-label="Quiz style">
@@ -813,6 +833,7 @@
 
     <script src="wordlist.js"></script>
     <script src="spelling-lists.js"></script>
+    <script src="vocab-lists.js"></script>
 
     <div class="modal-overlay" id="modal">
         <div class="modal">
@@ -878,6 +899,7 @@
         }
 
         function currentMode() {
+            if (getVocabList(state.listId)) return 'choice'; // vocab is always multiple choice
             return quizModes[state.listId] === 'typed' ? 'typed' : 'choice';
         }
 
@@ -981,6 +1003,50 @@
             return SPELLING_LISTS.find(l => l.id === id) || null;
         }
 
+        // ---------- Vocabulary lists (from vocab-lists.js) ----------
+        const RAW_VOCAB = window.HOMEWORK_HELPER_VOCAB_LISTS || [];
+        const VOCAB_LISTS = RAW_VOCAB.map(list => {
+            const terms = list.include
+                ? list.include.flatMap(id => (RAW_VOCAB.find(l => l.id === id) || {}).terms || [])
+                : (list.terms || []);
+            return { ...list, terms };
+        });
+
+        function getVocabList(id) {
+            return VOCAB_LISTS.find(l => l.id === id) || null;
+        }
+
+        function isVocab() {
+            return !!getVocabList(state.listId);
+        }
+
+        function vocabName(list) {
+            return list.title || `Topic ${list.topic}, Lesson ${list.lesson}`;
+        }
+
+        // Definition questions. Wrong answers: two of the term's lookalikes,
+        // then one more from its leftover lookalikes or the other terms on
+        // the list, so there's always a mix of on-list and look-alike terms.
+        function buildVocabTest(list) {
+            const terms = shuffle([...list.terms]);
+            const listTerms = terms.map(t => t.term);
+            state.test = terms.map(t => {
+                const looks = shuffle((t.lookalikes || []).filter(x => x !== t.term));
+                const wrong = looks.slice(0, 2);
+                const rest = shuffle([...looks.slice(2), ...listTerms]
+                    .filter(x => x !== t.term && !wrong.includes(x)));
+                for (const x of rest) {
+                    if (wrong.length >= 3) break;
+                    if (!wrong.includes(x)) wrong.push(x);
+                }
+                return {
+                    word: t.term, def: t.def, choices: shuffle([t.term, ...wrong]),
+                    selected: null, typed: '', challenge: false, content: false,
+                };
+            });
+            state.graded = false;
+        }
+
         // The next list whose test is today or later.
         function getUpcomingList() {
             const today = todayLocal();
@@ -988,6 +1054,8 @@
         }
 
         function activeWords() {
+            const vocab = getVocabList(state.listId);
+            if (vocab) return vocab.terms.map(t => t.term);
             const list = getList(state.listId);
             return list ? list.allWords : state.words;
         }
@@ -1027,10 +1095,16 @@
             // Reopen the last list, unless it was a week whose test has
             // passed; then jump to the upcoming week so a new week "just
             // shows up" without anyone clicking.
-            const saved = localStorage.getItem(LIST_STORAGE_KEY);
+            // A link like HomeworkHelper/#t9-l1 opens that list directly.
+            const linked = decodeURIComponent((location.hash || '').slice(1));
+            const saved = (getVocabList(linked) || getList(linked) || linked === CUSTOM_LIST_ID)
+                ? linked
+                : localStorage.getItem(LIST_STORAGE_KEY);
             const savedList = getList(saved);
             const upcoming = getUpcomingList();
-            if (saved === CUSTOM_LIST_ID) {
+            if (getVocabList(saved)) {
+                state.listId = saved;
+            } else if (saved === CUSTOM_LIST_ID) {
                 state.listId = CUSTOM_LIST_ID;
             } else if (savedList && savedList.date >= todayLocal()) {
                 state.listId = savedList.id;
@@ -1581,6 +1655,8 @@
 
         // ---------- Test building ----------
         function buildTest() {
+            const vocab = getVocabList(state.listId);
+            if (vocab) return buildVocabTest(vocab);
             const words = [...activeWords()];
             const challenge = activeChallengeSet();
             const contentWords = activeContentSet();
@@ -1664,7 +1740,21 @@
             }
             ul.innerHTML = items.join('');
 
-            ul.querySelectorAll('.sub-item').forEach(btn => {
+            document.getElementById('vocab-sub-list').innerHTML = VOCAB_LISTS.map(list => {
+                const n = list.terms.length;
+                const meta = list.include
+                    ? `${escapeHtml(list.subject)} &middot; All lessons &middot; ${n} terms`
+                    : `${escapeHtml(list.subject)} &middot; ${n} terms`;
+                return `
+                    <li>
+                        <button class="sub-item ${list.id === state.listId ? 'active' : ''}" data-list="${escapeHtml(list.id)}">
+                            <span class="sub-title">${escapeHtml(vocabName(list))}</span>
+                            <span class="sub-meta">${meta}</span>
+                        </button>
+                    </li>`;
+            }).join('');
+
+            document.querySelectorAll('#spelling-sub-list .sub-item, #vocab-sub-list .sub-item').forEach(btn => {
                 btn.addEventListener('click', () => {
                     selectList(btn.dataset.list);
                     closeDrawer();
@@ -1674,9 +1764,15 @@
 
         function renderHeader() {
             const list = getList(state.listId);
+            const vocab = getVocabList(state.listId);
             const subtitle = document.getElementById('subtitle');
             const addBtn = document.getElementById('add-words-btn');
-            if (list) {
+            document.getElementById('main-title').textContent = vocab ? 'Vocabulary Quiz' : 'Spelling Test';
+            document.getElementById('options-row').classList.toggle('hidden', !!vocab);
+            if (vocab) {
+                subtitle.textContent = `${vocab.subject} · ${vocabName(vocab)} · Pick the term that matches each definition.`;
+                addBtn.style.display = 'none';
+            } else if (list) {
                 subtitle.textContent = `Unit ${list.unit}, ${listName(list)} · Test on ${fmtLong(list.date)}`;
                 addBtn.style.display = 'none';
             } else {
@@ -1712,10 +1808,12 @@
 
         function selectList(id) {
             if (id === state.listId) return;
-            if (id !== CUSTOM_LIST_ID && !getList(id)) return;
+            if (id !== CUSTOM_LIST_ID && !getList(id) && !getVocabList(id)) return;
             sessions.set(state.listId, { test: state.test, graded: state.graded });
             state.listId = id;
             saveListPref();
+            // Keep the address bar pointing at this list, so it can be bookmarked.
+            try { history.replaceState(null, '', `#${encodeURIComponent(id)}`); } catch (e) {}
             const saved = sessions.get(id);
             if (saved) {
                 state.test = saved.test;
@@ -1765,7 +1863,7 @@
                    </div>`
                 : `<div class="score-banner">
                        <span>Ready to take the test</span>
-                       <span class="score-value">${state.test.length} word${state.test.length === 1 ? '' : 's'}</span>
+                       <span class="score-value">${state.test.length} ${isVocab() ? 'term' : 'word'}${state.test.length === 1 ? '' : 's'}</span>
                    </div>`;
 
             const typedMode = currentMode() === 'typed';
@@ -1852,6 +1950,15 @@
                         ${mark}
                     </label>`;
             }).join('');
+
+            if (q.def) {
+                return `
+                    <div class="question ${state.graded ? 'graded' : ''}">
+                        <div class="question-header"><span>${questionLabel(q, qIdx)}</span></div>
+                        <p class="definition">${escapeHtml(q.def)}</p>
+                        <div class="choices">${choicesHtml}</div>
+                    </div>`;
+            }
 
             return `
                 <div class="question ${state.graded ? 'graded' : ''}">
@@ -2391,11 +2498,18 @@
             btn.addEventListener('click', () => setQuizMode(btn.dataset.mode));
         });
 
-        // Spelling Test parent row collapses/expands its submenu.
-        document.getElementById('spelling-parent').addEventListener('click', () => {
-            const group = document.getElementById('spelling-group');
-            const open = group.classList.toggle('open');
-            document.getElementById('spelling-parent').setAttribute('aria-expanded', String(open));
+        // Following a list link (e.g. #t9-l2) while the page is open.
+        window.addEventListener('hashchange', () => {
+            const id = decodeURIComponent((location.hash || '').slice(1));
+            if (getVocabList(id) || getList(id) || id === CUSTOM_LIST_ID) selectList(id);
+        });
+
+        // Each helper's parent row collapses/expands its submenu.
+        document.querySelectorAll('.helper-parent').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const open = btn.closest('.helper-group').classList.toggle('open');
+                btn.setAttribute('aria-expanded', String(open));
+            });
         });
 
         // ---------- Init ----------
