@@ -22,6 +22,18 @@
 //             answer  the right answer, as the study guide says it
 //             wrong   3+ short wrong answers; 3 are picked each time.
 //                     Every one must be clearly wrong for that question.
+//
+// A practice test in the style of Savvas Realize uses `items`, each with a
+// type (first choice/option listed is always the right one; the page
+// shuffles them):
+//   { type: 'mc', q, answer, wrong }                 multiple choice
+//   { type: 'multi', q, correct: [], wrong: [] }      select all that apply
+//   { type: 'cloze', q, text }                        drop-downs; in text,
+//         [[right|wrong|wrong]] becomes one drop-down
+//   { type: 'sort', q, categories, rows: [{ text, cat }], pick }
+//         put each row in a category (pick = how many rows to show)
+//   { type: 'order', q, steps }                       steps in correct order
+//   { type: 'twopart', a: { q, answer, wrong }, b: { q, answer, wrong } }
 window.HOMEWORK_HELPER_VOCAB_LISTS = [
     {
         id: 't9-review',
@@ -195,6 +207,142 @@ window.HOMEWORK_HELPER_VOCAB_LISTS = [
                 q: 'What causes wind?',
                 answer: 'Uneven heating makes air move from high to low pressure',
                 wrong: ['Air moves from low to high pressure', 'Ocean waves push the air', 'Trees waving their branches', 'Clouds moving across the sky'],
+            },
+        ],
+    },
+    {
+        id: 't9-practice',
+        subject: 'Science',
+        topic: 9,
+        title: 'Topic 9 Practice Test',
+        items: [
+            {
+                type: 'sort',
+                q: 'Sort each example into the type of energy transfer it shows.',
+                categories: ['Conduction', 'Convection', 'Radiation'],
+                pick: 6,
+                rows: [
+                    { text: 'Heating food in a pan on the stove', cat: 'Conduction' },
+                    { text: 'A metal spoon getting hot in a bowl of soup', cat: 'Conduction' },
+                    { text: 'Touching a hot stovetop and burning your hand', cat: 'Conduction' },
+                    { text: 'Water circulating in a pot as it boils', cat: 'Convection' },
+                    { text: 'Melting chocolate in a double boiler', cat: 'Convection' },
+                    { text: 'Warm air from a heater rising and spreading through a room', cat: 'Convection' },
+                    { text: 'Cooking a chocolate cake in a microwave', cat: 'Radiation' },
+                    { text: 'Feeling the sun’s warmth on your face', cat: 'Radiation' },
+                ],
+            },
+            {
+                type: 'multi',
+                q: 'Which TWO things drive the pattern of global winds? Select two answers.',
+                correct: ['Unequal heating of Earth’s surface', 'Earth’s rotation'],
+                wrong: ['Ocean tides', 'The Moon’s gravity', 'Land and sea breezes'],
+            },
+            {
+                type: 'cloze',
+                q: 'Choose the words that correctly complete the sentences.',
+                text: 'Global winds do not move in straight paths. Because of Earth’s [[rotation|revolution|tilt]], they follow [[curved|straight|zigzag]] paths. This is called the [[Coriolis effect|greenhouse effect|jet stream]].',
+            },
+            {
+                type: 'order',
+                q: 'Put the steps of how a sea breeze forms in order, from first to last.',
+                steps: [
+                    'During the day, land heats up faster than water.',
+                    'Air over the land warms and rises.',
+                    'An area of lower pressure forms over the land.',
+                    'Cooler air over the water flows toward the land.',
+                ],
+            },
+            {
+                type: 'twopart',
+                a: {
+                    q: 'Part A: A student melts chocolate in a microwave. How does the microwave heat the chocolate?',
+                    answer: 'Radiation',
+                    wrong: ['Conduction', 'Convection', 'Condensation'],
+                },
+                b: {
+                    q: 'Part B: Which statement best describes the chocolate’s particles as it melts?',
+                    answer: 'They gain thermal energy and vibrate faster.',
+                    wrong: ['They lose thermal energy and slow down.', 'They stop moving completely.', 'They gain thermal energy and get bigger.'],
+                },
+            },
+            {
+                type: 'sort',
+                q: 'Decide whether each statement is true or false.',
+                categories: ['True', 'False'],
+                pick: 5,
+                rows: [
+                    { text: 'If temperature decreases, thermal energy decreases too.', cat: 'True' },
+                    { text: 'Warm surface currents warm the air above them.', cat: 'True' },
+                    { text: 'Microwaves heat food by radiation.', cat: 'True' },
+                    { text: 'Air in the doldrums rises because the equator warms it.', cat: 'True' },
+                    { text: 'Cold surface currents warm the air above them.', cat: 'False' },
+                    { text: 'Wind moves from areas of low pressure to areas of high pressure.', cat: 'False' },
+                    { text: 'The temperature of a jet stream always stays the same.', cat: 'False' },
+                    { text: 'Global winds move in straight paths.', cat: 'False' },
+                ],
+            },
+            {
+                type: 'mc',
+                q: 'What is the major driving force of land and sea breezes?',
+                answer: 'The heating and cooling of water and land',
+                wrong: ['Earth’s rotation', 'The jet stream', 'Ocean tides', 'The Coriolis effect'],
+            },
+            {
+                type: 'cloze',
+                q: 'Choose the words that correctly complete the sentence.',
+                text: 'Warm water is [[less|more]] dense than cold water, so warm water [[rises|sinks]] and cold water [[sinks|rises]].',
+            },
+            {
+                type: 'order',
+                q: 'Put these events at the equator (the doldrums) in order, from first to last.',
+                steps: [
+                    'The sun strongly heats the air at the equator.',
+                    'The warm air rises.',
+                    'As it rises, the air begins to cool.',
+                    'The cooled air sinks.',
+                ],
+            },
+            {
+                type: 'multi',
+                q: 'Which statements describe jet streams? Select all that apply.',
+                correct: ['They are bands of high-speed winds.', 'They are about 10 km above Earth’s surface.', 'They generally blow from west to east.'],
+                wrong: ['Their temperature always stays the same.', 'They blow along the ground.', 'They are caused by ocean tides.'],
+            },
+            {
+                type: 'cloze',
+                q: 'Choose the words that correctly complete the sentences.',
+                text: 'At night, land cools [[faster|slower]] than water. Air flows from the [[land|water]] toward the [[water|land]]. This is called a [[land breeze|sea breeze|jet stream]].',
+            },
+            {
+                type: 'sort',
+                q: 'Match each description with the correct term.',
+                categories: ['Radiation', 'Convection', 'Conduction', 'Greenhouse effect', 'Coriolis effect'],
+                pick: 5,
+                rows: [
+                    { text: 'The transfer of energy by electromagnetic waves', cat: 'Radiation' },
+                    { text: 'The transfer of thermal energy by the movement of a fluid', cat: 'Convection' },
+                    { text: 'The transfer of energy between objects that are in direct contact', cat: 'Conduction' },
+                    { text: 'The trapping of heat near a planet’s surface by certain gases', cat: 'Greenhouse effect' },
+                    { text: 'The effect of Earth’s rotation on the direction of winds and currents', cat: 'Coriolis effect' },
+                ],
+            },
+            {
+                type: 'mc',
+                q: 'On a sunny afternoon at the beach, which way does the breeze usually blow?',
+                answer: 'From the water toward the land',
+                wrong: ['From the land toward the water', 'Straight up from the sand', 'Along the shoreline only'],
+            },
+            {
+                type: 'mc',
+                q: 'Which statement best explains what causes wind?',
+                answer: 'Uneven heating makes air move from high to low pressure.',
+                wrong: ['Air moves from low to high pressure.', 'Ocean waves push the air.', 'Clouds pull the air along with them.'],
+            },
+            {
+                type: 'cloze',
+                q: 'Choose the words that correctly complete the sentence.',
+                text: 'When chocolate melts, its thermal energy [[increases|decreases|stays the same]] and its particles move [[faster|slower]].',
             },
         ],
     },

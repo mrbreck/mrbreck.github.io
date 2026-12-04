@@ -450,6 +450,112 @@
             line-height: 1.45;
         }
         #options-row.hidden { display: none; }
+
+        /* ---- Practice test (Savvas-style mixed question types) ---- */
+        .type-hint {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 1px 8px;
+            border-radius: 10px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            background: #ebf5fb;
+            color: #2471a3;
+            vertical-align: middle;
+        }
+        .part + .part { margin-top: 16px; padding-top: 14px; border-top: 1px dashed #d5dbe0; }
+        .choice.missed { border-style: dashed; border-color: #27ae60; }
+        .choice.missed .mark { color: #27ae60; font-size: 0.8rem; font-weight: 600; }
+
+        .cloze-text { font-size: 1.05rem; line-height: 2.3; color: #2c3e50; }
+        .cloze-select {
+            font: inherit;
+            font-size: 1rem;
+            padding: 3px 6px;
+            margin: 0 2px;
+            border: 2px solid #3498db;
+            border-radius: 6px;
+            background: #ebf5fb;
+            color: #1b4f72;
+            max-width: 100%;
+        }
+        .cloze-select.correct { border-color: #27ae60; background: #eafaf1; color: #1e8449; }
+        .cloze-select.incorrect { border-color: #c0392b; background: #fdedec; color: #922b21; }
+        .cloze-fix { color: #1e8449; font-weight: 600; font-size: 0.9rem; margin-right: 4px; }
+
+        .sort-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px 12px;
+            padding: 10px 12px;
+            border: 2px solid #ecf0f1;
+            border-radius: 6px;
+        }
+        .sort-row + .sort-row { margin-top: 8px; }
+        .sort-row.correct { border-color: #27ae60; background: #eafaf1; }
+        .sort-row.incorrect { border-color: #c0392b; background: #fdedec; }
+        .sort-text { flex: 1 1 220px; min-width: 0; }
+        .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid #d5dbe0; border-radius: 6px; overflow: hidden; }
+        .seg button {
+            background: white;
+            border: none;
+            padding: 6px 10px;
+            font: inherit;
+            font-size: 0.85rem;
+            color: #34495e;
+            cursor: pointer;
+        }
+        .seg button + button { border-left: 1px solid #d5dbe0; }
+        .seg button.on { background: #3498db; color: white; }
+        .seg button:disabled { cursor: default; }
+        .sort-row .cloze-select { margin: 0; }
+        .sort-fix { flex-basis: 100%; font-size: 0.85rem; color: #1e8449; font-weight: 600; }
+
+        .order-list { list-style: none; counter-reset: step; }
+        .order-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 10px;
+            border: 2px solid #ecf0f1;
+            border-radius: 6px;
+            background: white;
+        }
+        .order-item + .order-item { margin-top: 8px; }
+        .order-item::before {
+            counter-increment: step;
+            content: counter(step);
+            flex-shrink: 0;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #34495e;
+            color: white;
+            font-size: 0.8rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .order-item.correct { border-color: #27ae60; background: #eafaf1; }
+        .order-item.incorrect { border-color: #c0392b; background: #fdedec; }
+        .order-text { flex: 1; min-width: 0; }
+        .order-btns { display: flex; flex-direction: column; gap: 2px; }
+        .order-btns button {
+            width: 34px;
+            height: 26px;
+            border: 1px solid #d5dbe0;
+            border-radius: 4px;
+            background: white;
+            color: #34495e;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+        .order-btns button:disabled { opacity: 0.35; cursor: default; }
+        .order-answer { margin-top: 10px; font-size: 0.9rem; color: #34495e; }
+        .order-answer ol { margin: 4px 0 0 20px; color: #1e8449; }
         .choice {
             display: flex;
             align-items: center;
@@ -914,15 +1020,24 @@
         }
 
         function isAnswered(q) {
+            if (q.type) return mixedAnswered(q);
             return currentMode() === 'typed'
                 ? normalizeAnswer(q.typed) !== ''
                 : q.selected !== null;
         }
 
         function isCorrect(q) {
+            if (q.type) { const p = mixedPoints(q); return p.got === p.total; }
             return currentMode() === 'typed'
                 ? normalizeAnswer(q.typed) === q.word
                 : q.selected !== null && q.choices[q.selected] === q.word;
+        }
+
+        // Points for a question: practice-test items can be worth more than
+        // one (a point per sorted row or drop-down, two for Part A/B).
+        function questionPoints(q) {
+            if (q.type) return mixedPoints(q);
+            return { got: isCorrect(q) ? 1 : 0, total: 1 };
         }
         // Static salt so a common PIN like "1234" doesn't hash to a value
         // findable in a public rainbow table. Easy to bypass for a skilled
@@ -1012,6 +1127,10 @@
                 const terms = list.questions.map(x => ({ term: x.answer, def: x.q, wrong: x.wrong }));
                 return { ...list, terms, isQuestions: true };
             }
+            // Practice tests: mixed question types (see buildMixedTest).
+            if (list.items) {
+                return { ...list, terms: list.items.map(it => ({ term: it.type })), isQuestions: true, isMixed: true };
+            }
             const terms = list.include
                 ? list.include.flatMap(id => (RAW_VOCAB.find(l => l.id === id) || {}).terms || [])
                 : (list.terms || []);
@@ -1044,7 +1163,88 @@
         // Definition questions. Wrong answers: two of the term's lookalikes,
         // then one more from its leftover lookalikes or the other terms on
         // the list, so there's always a mix of on-list and look-alike terms.
+        // ---------- Practice test (Savvas-style mixed question types) ----------
+        // The first answer/option in the data is the right one; everything
+        // is shuffled here, fresh on every Reset & Randomize.
+        function mcPart(p) {
+            const wrong = shuffle([...p.wrong]).slice(0, 3);
+            return { q: p.q, answer: p.answer, choices: shuffle([p.answer, ...wrong]), selected: null };
+        }
+
+        function buildMixedTest(list) {
+            state.test = shuffle([...list.items]).map(it => {
+                switch (it.type) {
+                    case 'mc':
+                        return { type: 'mc', ...mcPart(it) };
+                    case 'twopart':
+                        return { type: 'twopart', a: mcPart(it.a), b: mcPart(it.b) };
+                    case 'multi':
+                        return {
+                            type: 'multi', q: it.q, correct: it.correct,
+                            options: shuffle([...it.correct, ...it.wrong]), checked: [],
+                        };
+                    case 'cloze': {
+                        // "text [[right|wrong]] text" -> text pieces + blanks
+                        const pieces = [];
+                        const blanks = [];
+                        let last = 0;
+                        for (const m of it.text.matchAll(/\[\[([^\]]+)\]\]/g)) {
+                            pieces.push(it.text.slice(last, m.index));
+                            const opts = m[1].split('|');
+                            blanks.push({ answer: opts[0], options: shuffle([...opts]), value: '' });
+                            last = m.index + m[0].length;
+                        }
+                        pieces.push(it.text.slice(last));
+                        return { type: 'cloze', q: it.q, pieces, blanks };
+                    }
+                    case 'sort': {
+                        const rows = shuffle([...it.rows]).slice(0, it.pick || it.rows.length)
+                            .map(r => ({ text: r.text, cat: r.cat, value: null }));
+                        return { type: 'sort', q: it.q, categories: it.categories, rows };
+                    }
+                    case 'order': {
+                        let order = shuffle(it.steps.map((_, i) => i));
+                        while (order.every((v, i) => v === i) && order.length > 1) order = shuffle(order);
+                        return { type: 'order', q: it.q, steps: it.steps, order };
+                    }
+                }
+                return null;
+            }).filter(Boolean);
+            state.graded = false;
+        }
+
+        function mixedAnswered(q) {
+            switch (q.type) {
+                case 'mc': return q.selected !== null;
+                case 'twopart': return q.a.selected !== null && q.b.selected !== null;
+                case 'multi': return q.checked.length > 0;
+                case 'cloze': return q.blanks.every(b => b.value !== '');
+                case 'sort': return q.rows.every(r => r.value !== null);
+                case 'order': return true; // any order can be submitted
+            }
+            return false;
+        }
+
+        const mcRight = p => p.selected !== null && p.choices[p.selected] === p.answer;
+
+        function mixedPoints(q) {
+            switch (q.type) {
+                case 'mc': return { got: mcRight(q) ? 1 : 0, total: 1 };
+                case 'twopart': return { got: (mcRight(q.a) ? 1 : 0) + (mcRight(q.b) ? 1 : 0), total: 2 };
+                case 'multi': {
+                    const picked = q.checked.map(i => q.options[i]);
+                    const exact = picked.length === q.correct.length && q.correct.every(c => picked.includes(c));
+                    return { got: exact ? 1 : 0, total: 1 };
+                }
+                case 'cloze': return { got: q.blanks.filter(b => b.value === b.answer).length, total: q.blanks.length };
+                case 'sort': return { got: q.rows.filter(r => r.value === r.cat).length, total: q.rows.length };
+                case 'order': return { got: q.order.every((v, i) => v === i) ? 1 : 0, total: 1 };
+            }
+            return { got: 0, total: 1 };
+        }
+
         function buildVocabTest(list) {
+            if (list.isMixed) return buildMixedTest(list);
             const terms = shuffle([...list.terms]);
             const listTerms = terms.map(t => t.term);
             state.test = terms.map(t => {
@@ -1792,10 +1992,12 @@
             const subtitle = document.getElementById('subtitle');
             const addBtn = document.getElementById('add-words-btn');
             document.getElementById('main-title').textContent = !vocab ? 'Spelling Test'
+                : vocab.isMixed ? 'Practice Test'
                 : vocab.isQuestions ? 'Study Guide Quiz' : 'Vocabulary Quiz';
             document.getElementById('options-row').classList.toggle('hidden', !!vocab);
             if (vocab) {
-                const how = vocab.isQuestions ? 'Pick the best answer for each question.' : 'Pick the term that matches each definition.';
+                const how = vocab.isMixed ? 'Different question types, like a Savvas Realize test.'
+                    : vocab.isQuestions ? 'Pick the best answer for each question.' : 'Pick the term that matches each definition.';
                 subtitle.textContent = `${vocab.subject} · ${vocabName(vocab)} · ${how}`;
                 addBtn.style.display = 'none';
             } else if (list) {
@@ -1875,17 +2077,19 @@
 
             updateCheckButton();
 
-            const correctCount = state.graded
-                ? state.test.reduce((n, q) => n + (isCorrect(q) ? 1 : 0), 0)
-                : 0;
+            // Points: 1 per question, except practice-test items worth more.
+            const pts = state.test.map(questionPoints);
+            const correctCount = state.graded ? pts.reduce((n, p) => n + p.got, 0) : 0;
+            const totalPoints = pts.reduce((n, p) => n + p.total, 0);
+            const mixed = state.test.some(q => q.type);
 
-            const percent = state.test.length
-                ? Math.round((correctCount / state.test.length) * 100)
+            const percent = totalPoints
+                ? Math.round((correctCount / totalPoints) * 100)
                 : 0;
             const scoreHtml = state.graded
                 ? `<div class="score-banner graded">
                        <span>Score</span>
-                       <span class="score-value">${correctCount} / ${state.test.length} <span class="score-percent">(${percent}%)</span></span>
+                       <span class="score-value">${correctCount} / ${totalPoints}${mixed ? ' points' : ''} <span class="score-percent">(${percent}%)</span></span>
                    </div>`
                 : `<div class="score-banner">
                        <span>Ready to take the test</span>
@@ -1894,13 +2098,16 @@
 
             const typedMode = currentMode() === 'typed';
             const questionsHtml = state.test
-                .map((q, qIdx) => typedMode ? typedQuestionHtml(q, qIdx) : choiceQuestionHtml(q, qIdx))
+                .map((q, qIdx) => q.type ? mixedQuestionHtml(q, qIdx)
+                    : typedMode ? typedQuestionHtml(q, qIdx) : choiceQuestionHtml(q, qIdx))
                 .join('');
 
             container.innerHTML = scoreHtml + questionsHtml;
 
             // Wire up choice clicks
-            container.querySelectorAll('input[type="radio"]').forEach(input => {
+            wireMixed(container);
+
+            container.querySelectorAll('input[type="radio"][name^="q"]').forEach(input => {
                 input.addEventListener('change', (e) => {
                     if (state.graded) return;
                     const [, qIdx] = e.target.name.match(/^q(\d+)$/);
@@ -1994,6 +2201,152 @@
                     </div>
                     <div class="choices">${choicesHtml}</div>
                 </div>`;
+        }
+
+        // ---------- Practice test rendering ----------
+        const TYPE_HINTS = {
+            mc: 'Multiple choice', twopart: 'Two parts', multi: 'Select all that apply',
+            cloze: 'Drop-down', sort: 'Sort', order: 'Put in order',
+        };
+
+        function mcChoicesHtml(p, name, idx, part) {
+            return p.choices.map((choice, cIdx) => {
+                const isSelected = p.selected === cIdx;
+                let cls = 'choice';
+                let mark = '';
+                if (state.graded) {
+                    if (choice === p.answer) { cls += ' correct'; mark = '<span class="mark">&#10003;</span>'; }
+                    else if (isSelected) { cls += ' incorrect'; mark = '<span class="mark">&#10007;</span>'; }
+                } else if (isSelected) {
+                    cls += ' selected';
+                }
+                return `
+                    <label class="${cls}">
+                        <input type="radio" name="${name}" data-mx="mc" data-idx="${idx}" data-part="${part}" value="${cIdx}"
+                            ${isSelected ? 'checked' : ''} ${state.graded ? 'disabled' : ''}>
+                        <span>${escapeHtml(choice)}</span>${mark}
+                    </label>`;
+            }).join('');
+        }
+
+        function mixedQuestionHtml(q, idx) {
+            const g = state.graded;
+            const header = `<div class="question-header"><span>Question ${idx + 1}<span class="type-hint">${TYPE_HINTS[q.type]}</span></span></div>`;
+            let body = '';
+
+            if (q.type === 'mc') {
+                body = `<p class="definition">${escapeHtml(q.q)}</p>
+                        <div class="choices">${mcChoicesHtml(q, `m${idx}`, idx, '')}</div>`;
+            } else if (q.type === 'twopart') {
+                body = ['a', 'b'].map(k => `
+                    <div class="part">
+                        <p class="definition">${escapeHtml(q[k].q)}</p>
+                        <div class="choices">${mcChoicesHtml(q[k], `m${idx}${k}`, idx, k)}</div>
+                    </div>`).join('');
+            } else if (q.type === 'multi') {
+                const opts = q.options.map((opt, oIdx) => {
+                    const on = q.checked.includes(oIdx);
+                    const right = q.correct.includes(opt);
+                    let cls = 'choice';
+                    let mark = '';
+                    if (g) {
+                        if (right && on) { cls += ' correct'; mark = '<span class="mark">&#10003;</span>'; }
+                        else if (right) { cls += ' missed'; mark = '<span class="mark">&#10003; also correct</span>'; }
+                        else if (on) { cls += ' incorrect'; mark = '<span class="mark">&#10007;</span>'; }
+                    } else if (on) {
+                        cls += ' selected';
+                    }
+                    return `
+                        <label class="${cls}">
+                            <input type="checkbox" data-mx="multi" data-idx="${idx}" value="${oIdx}" ${on ? 'checked' : ''} ${g ? 'disabled' : ''}>
+                            <span>${escapeHtml(opt)}</span>${mark}
+                        </label>`;
+                }).join('');
+                body = `<p class="definition">${escapeHtml(q.q)}</p><div class="choices">${opts}</div>`;
+            } else if (q.type === 'cloze') {
+                let html = '';
+                q.pieces.forEach((piece, i) => {
+                    html += escapeHtml(piece);
+                    const b = q.blanks[i];
+                    if (!b) return;
+                    const state_ = g ? (b.value === b.answer ? ' correct' : ' incorrect') : '';
+                    const opts = [`<option value="">Choose&hellip;</option>`]
+                        .concat(b.options.map(o => `<option value="${escapeHtml(o)}" ${o === b.value ? 'selected' : ''}>${escapeHtml(o)}</option>`))
+                        .join('');
+                    html += `<select class="cloze-select${state_}" data-mx="cloze" data-idx="${idx}" data-blank="${i}" aria-label="Blank ${i + 1}" ${g ? 'disabled' : ''}>${opts}</select>`;
+                    if (g && b.value !== b.answer) html += `<span class="cloze-fix">(${escapeHtml(b.answer)})</span>`;
+                });
+                body = `<p class="definition">${escapeHtml(q.q)}</p><div class="cloze-text">${html}</div>`;
+            } else if (q.type === 'sort') {
+                const useSelect = q.categories.length > 3;
+                const rows = q.rows.map((r, rIdx) => {
+                    const cls = g ? (r.value === r.cat ? ' correct' : ' incorrect') : '';
+                    const control = useSelect
+                        ? `<select class="cloze-select" data-mx="sort" data-idx="${idx}" data-row="${rIdx}" aria-label="Answer for row ${rIdx + 1}" ${g ? 'disabled' : ''}>
+                               <option value="">Choose&hellip;</option>
+                               ${q.categories.map(c => `<option value="${escapeHtml(c)}" ${c === r.value ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                           </select>`
+                        : `<div class="seg" role="radiogroup">${q.categories.map(c => `
+                               <button type="button" class="${c === r.value ? 'on' : ''}" data-mx="sort" data-idx="${idx}" data-row="${rIdx}" data-cat="${escapeHtml(c)}" ${g ? 'disabled' : ''}>${escapeHtml(c)}</button>`).join('')}
+                           </div>`;
+                    const fix = g && r.value !== r.cat ? `<span class="sort-fix">Answer: ${escapeHtml(r.cat)}</span>` : '';
+                    return `<div class="sort-row${cls}"><span class="sort-text">${escapeHtml(r.text)}</span>${control}${fix}</div>`;
+                }).join('');
+                body = `<p class="definition">${escapeHtml(q.q)}</p>${rows}`;
+            } else if (q.type === 'order') {
+                const last = q.order.length - 1;
+                const items = q.order.map((stepIdx, pos) => {
+                    const cls = g ? (stepIdx === pos ? ' correct' : ' incorrect') : '';
+                    const btns = g ? '' : `
+                        <span class="order-btns">
+                            <button type="button" data-mx="up" data-idx="${idx}" data-pos="${pos}" aria-label="Move up" ${pos === 0 ? 'disabled' : ''}>&#9650;</button>
+                            <button type="button" data-mx="down" data-idx="${idx}" data-pos="${pos}" aria-label="Move down" ${pos === last ? 'disabled' : ''}>&#9660;</button>
+                        </span>`;
+                    return `<li class="order-item${cls}"><span class="order-text">${escapeHtml(q.steps[stepIdx])}</span>${btns}</li>`;
+                }).join('');
+                const answer = g && !q.order.every((v, i) => v === i)
+                    ? `<div class="order-answer">Correct order:<ol>${q.steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol></div>`
+                    : '';
+                body = `<p class="definition">${escapeHtml(q.q)}</p><ol class="order-list">${items}</ol>${answer}`;
+            }
+
+            return `<div class="question ${g ? 'graded' : ''}">${header}${body}</div>`;
+        }
+
+        function wireMixed(container) {
+            container.querySelectorAll('[data-mx]').forEach(el => {
+                const q = state.test[parseInt(el.dataset.idx)];
+                if (!q) return;
+                const kind = el.dataset.mx;
+                const evt = (el.tagName === 'BUTTON') ? 'click' : 'change';
+                el.addEventListener(evt, () => {
+                    if (state.graded) return;
+                    if (kind === 'mc') {
+                        const target = el.dataset.part ? q[el.dataset.part] : q;
+                        target.selected = parseInt(el.value);
+                    } else if (kind === 'multi') {
+                        const v = parseInt(el.value);
+                        q.checked = el.checked ? [...q.checked, v] : q.checked.filter(x => x !== v);
+                    } else if (kind === 'cloze') {
+                        q.blanks[parseInt(el.dataset.blank)].value = el.value;
+                    } else if (kind === 'sort') {
+                        const row = q.rows[parseInt(el.dataset.row)];
+                        row.value = el.tagName === 'SELECT' ? (el.value || null) : el.dataset.cat;
+                    } else if (kind === 'up' || kind === 'down') {
+                        const pos = parseInt(el.dataset.pos);
+                        const to = kind === 'up' ? pos - 1 : pos + 1;
+                        if (to < 0 || to >= q.order.length) return;
+                        [q.order[pos], q.order[to]] = [q.order[to], q.order[pos]];
+                    }
+                    render();
+                    // Keep keyboard focus on the moved step's arrow.
+                    if (kind === 'up' || kind === 'down') {
+                        const pos = parseInt(el.dataset.pos) + (kind === 'up' ? -1 : 1);
+                        const again = document.querySelector(`[data-mx="${kind}"][data-idx="${el.dataset.idx}"][data-pos="${pos}"]`);
+                        if (again && !again.disabled) again.focus();
+                    }
+                });
+            });
         }
 
         // Typed question. Before grading, the word is nowhere in the page:
