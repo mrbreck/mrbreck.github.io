@@ -782,7 +782,7 @@
                 </li>
                 <li class="helper-group open" id="vocab-group">
                     <button class="helper-parent" aria-expanded="true" aria-controls="vocab-sub-list">
-                        <span>Vocabulary</span>
+                        <span>Science</span>
                         <span class="caret" aria-hidden="true">&#9662;</span>
                     </button>
                     <ul class="sub-list" id="vocab-sub-list"></ul>
@@ -1006,11 +1006,21 @@
         // ---------- Vocabulary lists (from vocab-lists.js) ----------
         const RAW_VOCAB = window.HOMEWORK_HELPER_VOCAB_LISTS || [];
         const VOCAB_LISTS = RAW_VOCAB.map(list => {
+            // Question quizzes: the question is the prompt, the answer is
+            // the "term", and wrong answers come only from that question.
+            if (list.questions) {
+                const terms = list.questions.map(x => ({ term: x.answer, def: x.q, wrong: x.wrong }));
+                return { ...list, terms, isQuestions: true };
+            }
             const terms = list.include
                 ? list.include.flatMap(id => (RAW_VOCAB.find(l => l.id === id) || {}).terms || [])
                 : (list.terms || []);
             return { ...list, terms };
         });
+
+        function quizNoun(list) {
+            return list && list.isQuestions ? 'question' : 'term';
+        }
 
         function getVocabList(id) {
             return VOCAB_LISTS.find(l => l.id === id) || null;
@@ -1038,6 +1048,13 @@
             const terms = shuffle([...list.terms]);
             const listTerms = terms.map(t => t.term);
             state.test = terms.map(t => {
+                if (t.wrong) {
+                    const wrong = shuffle(t.wrong.filter(x => x !== t.term)).slice(0, 3);
+                    return {
+                        word: t.term, def: t.def, choices: shuffle([t.term, ...wrong]),
+                        selected: null, typed: '', challenge: false, content: false,
+                    };
+                }
                 const looks = shuffle((t.lookalikes || []).filter(x => x !== t.term));
                 const wrong = looks.slice(0, 2);
                 const rest = shuffle([...looks.slice(2), ...listTerms]
@@ -1751,7 +1768,7 @@
                 const n = list.terms.length;
                 const meta = list.include
                     ? `${escapeHtml(list.subject)} &middot; All lessons &middot; ${n} terms`
-                    : `${escapeHtml(list.subject)} &middot; ${n} terms`;
+                    : `${escapeHtml(list.subject)} &middot; ${n} ${quizNoun(list)}s`;
                 return `
                     <li>
                         <button class="sub-item ${list.id === state.listId ? 'active' : ''}" data-list="${escapeHtml(list.id)}">
@@ -1774,10 +1791,12 @@
             const vocab = getVocabList(state.listId);
             const subtitle = document.getElementById('subtitle');
             const addBtn = document.getElementById('add-words-btn');
-            document.getElementById('main-title').textContent = vocab ? 'Vocabulary Quiz' : 'Spelling Test';
+            document.getElementById('main-title').textContent = !vocab ? 'Spelling Test'
+                : vocab.isQuestions ? 'Study Guide Quiz' : 'Vocabulary Quiz';
             document.getElementById('options-row').classList.toggle('hidden', !!vocab);
             if (vocab) {
-                subtitle.textContent = `${vocab.subject} · ${vocabName(vocab)} · Pick the term that matches each definition.`;
+                const how = vocab.isQuestions ? 'Pick the best answer for each question.' : 'Pick the term that matches each definition.';
+                subtitle.textContent = `${vocab.subject} · ${vocabName(vocab)} · ${how}`;
                 addBtn.style.display = 'none';
             } else if (list) {
                 subtitle.textContent = `Unit ${list.unit}, ${listName(list)} · Test on ${fmtLong(list.date)}`;
@@ -1870,7 +1889,7 @@
                    </div>`
                 : `<div class="score-banner">
                        <span>Ready to take the test</span>
-                       <span class="score-value">${state.test.length} ${isVocab() ? 'term' : 'word'}${state.test.length === 1 ? '' : 's'}</span>
+                       <span class="score-value">${state.test.length} ${isVocab() ? quizNoun(getVocabList(state.listId)) : 'word'}${state.test.length === 1 ? '' : 's'}</span>
                    </div>`;
 
             const typedMode = currentMode() === 'typed';
