@@ -1016,6 +1016,13 @@
             return VOCAB_LISTS.find(l => l.id === id) || null;
         }
 
+        // Old ids (e.g. separate lesson quizzes that were merged) point to
+        // the quiz that replaced them.
+        function resolveListId(id) {
+            const v = VOCAB_LISTS.find(l => (l.aliases || []).includes(id));
+            return v ? v.id : id;
+        }
+
         function isVocab() {
             return !!getVocabList(state.listId);
         }
@@ -1096,10 +1103,10 @@
             // passed; then jump to the upcoming week so a new week "just
             // shows up" without anyone clicking.
             // A link like HomeworkHelper/#t9-l1 opens that list directly.
-            const linked = decodeURIComponent((location.hash || '').slice(1));
+            const linked = resolveListId(decodeURIComponent((location.hash || '').slice(1)));
             const saved = (getVocabList(linked) || getList(linked) || linked === CUSTOM_LIST_ID)
                 ? linked
-                : localStorage.getItem(LIST_STORAGE_KEY);
+                : resolveListId(localStorage.getItem(LIST_STORAGE_KEY));
             const savedList = getList(saved);
             const upcoming = getUpcomingList();
             if (getVocabList(saved)) {
@@ -2500,7 +2507,7 @@
 
         // Following a list link (e.g. #t9-l2) while the page is open.
         window.addEventListener('hashchange', () => {
-            const id = decodeURIComponent((location.hash || '').slice(1));
+            const id = resolveListId(decodeURIComponent((location.hash || '').slice(1)));
             if (getVocabList(id) || getList(id) || id === CUSTOM_LIST_ID) selectList(id);
         });
 
@@ -2514,6 +2521,12 @@
 
         // ---------- Init ----------
         loadWords();
+        {
+            const h = decodeURIComponent((location.hash || '').slice(1));
+            if (h && h !== resolveListId(h)) {
+                try { history.replaceState(null, '', `#${encodeURIComponent(state.listId)}`); } catch (e) {}
+            }
+        }
         filterToggle.checked = state.filterRealWords;
         updatePinStatusBadge();
         renderSidebar();

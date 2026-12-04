@@ -2,10 +2,11 @@
 // A question shows a definition; the student picks the matching term out
 // of four.
 //
-// To add a lesson, copy an entry:
-//   id        unique; also the page link, e.g. HomeworkHelper/#t9-l1
+// To add a quiz, copy an entry:
+//   id        unique; also the page link, e.g. HomeworkHelper/#t9-review
 //   subject   shown in the sidebar
-//   topic, lesson
+//   topic, title
+//   aliases   optional old ids that should open this quiz
 //   terms     [{ term, def, lookalikes }]
 //             def         definition exactly as on the sheet
 //             lookalikes  wrong answers that are easy to mix up with the
@@ -13,14 +14,18 @@
 // Wrong answers: two lookalikes, plus one more from the leftover lookalikes
 // or the other terms on the list. Reshuffled on every Reset & Randomize.
 //
-// A review list ({ id, title, include: [ids] }) quizzes several lessons.
+// An entry can also be { id, title, include: [ids] } to quiz several
+// other entries together.
 window.HOMEWORK_HELPER_VOCAB_LISTS = [
     {
-        id: 't9-l1',
+        id: 't9-review',
         subject: 'Science',
         topic: 9,
-        lesson: 1,
+        title: 'Topic 9 Vocabulary',
+        // Old links/bookmarks to the separate lesson quizzes open this one.
+        aliases: ['t9-l1', 't9-l2'],
         terms: [
+            // Lesson 1
             {
                 term: 'Electromagnetic wave',
                 def: 'A wave that can transfer electric and magnetic energy through the vacuum of space',
@@ -51,14 +56,7 @@ window.HOMEWORK_HELPER_VOCAB_LISTS = [
                 def: 'The transfer of energy by electromagnetic waves',
                 lookalikes: ['Reflection', 'Refraction', 'Absorption', 'Vibration', 'Insulation'],
             },
-        ],
-    },
-    {
-        id: 't9-l2',
-        subject: 'Science',
-        topic: 9,
-        lesson: 2,
-        terms: [
+            // Lesson 2
             {
                 term: 'Wind',
                 def: 'The horizontal movement of air from an area of high pressure to an area of lower pressure',
@@ -85,12 +83,5 @@ window.HOMEWORK_HELPER_VOCAB_LISTS = [
                 lookalikes: ['Gulf Stream', 'Trade winds', 'Prevailing westerlies', 'Polar easterlies', 'Doldrums'],
             },
         ],
-    },
-    {
-        id: 't9-review',
-        subject: 'Science',
-        topic: 9,
-        title: 'Topic 9 Review',
-        include: ['t9-l1', 't9-l2'],
     },
 ];
