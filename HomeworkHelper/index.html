@@ -452,6 +452,33 @@
         #options-row.hidden { display: none; }
 
         /* ---- Practice test (Savvas-style mixed question types) ---- */
+        /* Math practice */
+        .math-expr {
+            display: block;
+            margin-top: 6px;
+            font-size: 1.45rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: #1b2631;
+            font-variant-numeric: tabular-nums;
+        }
+        .math-choices .choice span { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+        .steps {
+            margin-top: 12px;
+            padding: 10px 14px;
+            border-radius: 6px;
+            background: #fef9e7;
+            border: 1px solid #f9e79f;
+            color: #4d3b00;
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+        .steps ol { margin: 6px 0 0 20px; }
+        .steps li + li { margin-top: 4px; }
+        .steps-title, .steps summary { font-weight: 600; color: #7d6608; }
+        .steps summary { cursor: pointer; }
+        details.steps:not([open]) { background: transparent; border-color: #ecf0f1; }
+
         .type-hint {
             display: inline-block;
             margin-left: 8px;
@@ -893,6 +920,13 @@
                     </button>
                     <ul class="sub-list" id="vocab-sub-list"></ul>
                 </li>
+                <li class="helper-group open" id="math-group">
+                    <button class="helper-parent" aria-expanded="true" aria-controls="math-sub-list">
+                        <span>Math</span>
+                        <span class="caret" aria-hidden="true">&#9662;</span>
+                    </button>
+                    <ul class="sub-list" id="math-sub-list"></ul>
+                </li>
             </ul>
         </div>
     </aside>
@@ -940,6 +974,7 @@
     <script src="wordlist.js"></script>
     <script src="spelling-lists.js"></script>
     <script src="vocab-lists.js"></script>
+    <script src="math-quizzes.js"></script>
 
     <div class="modal-overlay" id="modal">
         <div class="modal">
@@ -1127,6 +1162,11 @@
                 const terms = list.questions.map(x => ({ term: x.answer, def: x.q, wrong: x.wrong }));
                 return { ...list, terms, isQuestions: true };
             }
+            // Math practice: problems generated fresh each time (math-quizzes.js).
+            if (list.generator) {
+                const terms = Array.from({ length: list.count || 12 }, () => ({ term: 'problem' }));
+                return { ...list, terms, isQuestions: true, isMixed: true, isGenerated: true };
+            }
             // Practice tests: mixed question types (see buildMixedTest).
             if (list.items) {
                 return { ...list, terms: list.items.map(it => ({ term: it.type })), isQuestions: true, isMixed: true };
@@ -1138,6 +1178,7 @@
         });
 
         function quizNoun(list) {
+            if (list && list.isGenerated) return 'problem';
             return list && list.isQuestions ? 'question' : 'term';
         }
 
@@ -1172,10 +1213,13 @@
         }
 
         function buildMixedTest(list) {
-            state.test = shuffle([...list.items]).map(it => {
+            const source = list.generator
+                ? (window.HOMEWORK_HELPER_MATH ? window.HOMEWORK_HELPER_MATH.generate(list.generator) : [])
+                : list.items;
+            state.test = shuffle([...source]).map(it => {
                 switch (it.type) {
                     case 'mc':
-                        return { type: 'mc', ...mcPart(it) };
+                        return { type: 'mc', ...mcPart(it), expr: it.expr, steps: it.steps, noHint: it.noHint };
                     case 'twopart':
                         return { type: 'twopart', a: mcPart(it.a), b: mcPart(it.b) };
                     case 'multi':
@@ -1964,9 +2008,11 @@
             }
             ul.innerHTML = items.join('');
 
-            document.getElementById('vocab-sub-list').innerHTML = VOCAB_LISTS.map(list => {
+            const sideItem = list => {
                 const n = list.terms.length;
-                const meta = list.include
+                const meta = list.isGenerated
+                    ? `${n} new problems each time`
+                    : list.include
                     ? `${escapeHtml(list.subject)} &middot; All lessons &middot; ${n} terms`
                     : `${escapeHtml(list.subject)} &middot; ${n} ${quizNoun(list)}s`;
                 return `
@@ -1976,9 +2022,11 @@
                             <span class="sub-meta">${meta}</span>
                         </button>
                     </li>`;
-            }).join('');
+            };
+            document.getElementById('vocab-sub-list').innerHTML = VOCAB_LISTS.filter(l => l.subject !== 'Math').map(sideItem).join('');
+            document.getElementById('math-sub-list').innerHTML = VOCAB_LISTS.filter(l => l.subject === 'Math').map(sideItem).join('');
 
-            document.querySelectorAll('#spelling-sub-list .sub-item, #vocab-sub-list .sub-item').forEach(btn => {
+            document.querySelectorAll('#spelling-sub-list .sub-item, #vocab-sub-list .sub-item, #math-sub-list .sub-item').forEach(btn => {
                 btn.addEventListener('click', () => {
                     selectList(btn.dataset.list);
                     closeDrawer();
@@ -1992,11 +2040,13 @@
             const subtitle = document.getElementById('subtitle');
             const addBtn = document.getElementById('add-words-btn');
             document.getElementById('main-title').textContent = !vocab ? 'Spelling Test'
+                : vocab.isGenerated ? 'Math Practice'
                 : vocab.isMixed ? 'Practice Test'
                 : vocab.isQuestions ? 'Study Guide Quiz' : 'Vocabulary Quiz';
             document.getElementById('options-row').classList.toggle('hidden', !!vocab);
             if (vocab) {
-                const how = vocab.isMixed ? 'Different question types, like a Savvas Realize test.'
+                const how = vocab.isGenerated ? 'New problems every time you press Reset & Randomize.'
+                    : vocab.isMixed ? 'Different question types, like a Savvas Realize test.'
                     : vocab.isQuestions ? 'Pick the best answer for each question.' : 'Pick the term that matches each definition.';
                 subtitle.textContent = `${vocab.subject} · ${vocabName(vocab)} · ${how}`;
                 addBtn.style.display = 'none';
@@ -2081,7 +2131,7 @@
             const pts = state.test.map(questionPoints);
             const correctCount = state.graded ? pts.reduce((n, p) => n + p.got, 0) : 0;
             const totalPoints = pts.reduce((n, p) => n + p.total, 0);
-            const mixed = state.test.some(q => q.type);
+            const mixed = pts.some(p => p.total > 1);
 
             const percent = totalPoints
                 ? Math.round((correctCount / totalPoints) * 100)
@@ -2231,12 +2281,21 @@
 
         function mixedQuestionHtml(q, idx) {
             const g = state.graded;
-            const header = `<div class="question-header"><span>Question ${idx + 1}<span class="type-hint">${TYPE_HINTS[q.type]}</span></span></div>`;
+            const hint = q.noHint ? '' : `<span class="type-hint">${TYPE_HINTS[q.type]}</span>`;
+            const header = `<div class="question-header"><span>Question ${idx + 1}${hint}</span></div>`;
             let body = '';
 
             if (q.type === 'mc') {
-                body = `<p class="definition">${escapeHtml(q.q)}</p>
-                        <div class="choices">${mcChoicesHtml(q, `m${idx}`, idx, '')}</div>`;
+                const expr = q.expr ? `<span class="math-expr">${escapeHtml(q.expr)}</span>` : '';
+                body = `<p class="definition">${escapeHtml(q.q)}${expr}</p>
+                        <div class="choices${q.expr !== undefined ? ' math-choices' : ''}">${mcChoicesHtml(q, `m${idx}`, idx, '')}</div>`;
+                // Worked solution once graded: open when missed, tucked away when right.
+                if (g && q.steps) {
+                    const list = `<ol>${q.steps.map(st => `<li>${escapeHtml(st)}</li>`).join('')}</ol>`;
+                    body += mcRight(q)
+                        ? `<details class="steps"><summary>See the steps</summary>${list}</details>`
+                        : `<div class="steps open"><div class="steps-title">How to solve it</div>${list}</div>`;
+                }
             } else if (q.type === 'twopart') {
                 body = ['a', 'b'].map(k => `
                     <div class="part">
