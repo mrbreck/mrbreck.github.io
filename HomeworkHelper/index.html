@@ -463,6 +463,7 @@
             font-variant-numeric: tabular-nums;
         }
         .math-choices .choice span { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+        .vf { font-size: 1.3em; line-height: 1; }
         .steps {
             margin-top: 12px;
             padding: 10px 14px;
@@ -2259,6 +2260,10 @@
             cloze: 'Drop-down', sort: 'Sort', order: 'Put in order',
         };
 
+        // Fraction characters (½ ⅓ ¾ …) render tiny in most fonts; enlarge them.
+        // Runs on already-escaped HTML and only wraps those characters.
+        const bigFractions = html => html.replace(/[\u00bc-\u00be\u2150-\u215e]/g, '<span class="vf">$&</span>');
+
         function mcChoicesHtml(p, name, idx, part) {
             return p.choices.map((choice, cIdx) => {
                 const isSelected = p.selected === cIdx;
@@ -2274,7 +2279,7 @@
                     <label class="${cls}">
                         <input type="radio" name="${name}" data-mx="mc" data-idx="${idx}" data-part="${part}" value="${cIdx}"
                             ${isSelected ? 'checked' : ''} ${state.graded ? 'disabled' : ''}>
-                        <span>${escapeHtml(choice)}</span>${mark}
+                        <span>${bigFractions(escapeHtml(choice))}</span>${mark}
                     </label>`;
             }).join('');
         }
@@ -2286,12 +2291,12 @@
             let body = '';
 
             if (q.type === 'mc') {
-                const expr = q.expr ? `<span class="math-expr">${escapeHtml(q.expr)}</span>` : '';
+                const expr = q.expr ? `<span class="math-expr">${bigFractions(escapeHtml(q.expr))}</span>` : '';
                 body = `<p class="definition">${escapeHtml(q.q)}${expr}</p>
                         <div class="choices${q.expr !== undefined ? ' math-choices' : ''}">${mcChoicesHtml(q, `m${idx}`, idx, '')}</div>`;
                 // Worked solution once graded: open when missed, tucked away when right.
                 if (g && q.steps) {
-                    const list = `<ol>${q.steps.map(st => `<li>${escapeHtml(st)}</li>`).join('')}</ol>`;
+                    const list = `<ol>${q.steps.map(st => `<li>${bigFractions(escapeHtml(st))}</li>`).join('')}</ol>`;
                     body += mcRight(q)
                         ? `<details class="steps"><summary>See the steps</summary>${list}</details>`
                         : `<div class="steps open"><div class="steps-title">How to solve it</div>${list}</div>`;

@@ -289,6 +289,295 @@
         },
     };
 
+    // ---------- Solving one- and two-step equations ----------
+    // Exact fractions, so answers like 62½ or 6⅓ come out right.
+    const F = (n, d = 1) => {
+        if (d < 0) { n = -n; d = -d; }
+        const g = gcd(n, d) || 1;
+        return { n: n / g, d: d / g };
+    };
+    const fadd = (a, b) => F(a.n * b.d + b.n * a.d, a.d * b.d);
+    const fsub = (a, b) => F(a.n * b.d - b.n * a.d, a.d * b.d);
+    const fmul = (a, b) => F(a.n * b.n, a.d * b.d);
+    const fdiv = (a, b) => (b.n === 0 ? null : F(a.n * b.d, a.d * b.n));
+    const fneg = a => F(-a.n, a.d);
+
+    const VULGAR = {
+        '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾',
+        '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘',
+        '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞',
+    };
+    // 62½, −1¾, ⅔; null if the fraction has no neat symbol (e.g. sevenths)
+    function fmtF(f) {
+        if (!f) return null;
+        const n = Math.abs(f.n), whole = Math.floor(n / f.d), rem = n % f.d;
+        let s = String(whole);
+        if (rem) {
+            const v = VULGAR[`${rem}/${f.d}`];
+            if (!v) return null;
+            s = (whole ? String(whole) : '') + v;
+        }
+        return (f.n < 0 ? M : '') + s;
+    }
+    // tenths as integers: 21 -> "2.1", -5 -> "−0.5", 30 -> "3"
+    const fmtT = v => (v < 0 ? M : '') + (Math.abs(v) / 10).toFixed(1).replace(/\.0$/, '');
+
+    const LETTERS = ['x', 'n', 'a', 'p', 'm', 'c', 'w', 't', 'y', 'k'];
+
+    // Build a "Solve." item. Answer/candidates are already-formatted
+    // strings; nulls (values with no neat form) are skipped.
+    function solveItem(v, expr, ans, candidates, fallback, steps) {
+        if (ans == null) return null;
+        const wrong = three(ans, [...candidates, ...fallback].filter(c => c != null));
+        if (!wrong) return null;
+        return {
+            type: 'mc', q: 'Solve.', expr,
+            answer: `${v} = ${ans}`, wrong: wrong.map(w => `${v} = ${w}`),
+            steps, noHint: true,
+        };
+    }
+    const near = f => [1, -1, 2, -2].map(d => fmtF(fadd(f, F(d))));
+
+    // Write "8 + w" or "w + 8" style terms with a real minus sign.
+    const plusTerm = (term, k) => (k < 0 ? `${term} ${M} ${-k}` : `${term} + ${k}`);
+
+    const EQUATIONS = {
+        // 8x = 56, 121 = 11a, 8a = 12 (answer 1½)
+        mulOne() {
+            const v = pick(LETTERS);
+            let a, b;
+            if (Math.random() < 0.3) {
+                a = pick([2, 4, 8, 3, 6, 5]); b = rnd(a + 1, 40);
+                if (b % a === 0) return null;
+            } else {
+                a = rnd(2, 12); b = a * rnd(2, 12);
+            }
+            const ans = F(b, a);
+            const flip = Math.random() < 0.3;
+            const expr = flip ? `${b} = ${a}${v}` : `${a}${v} = ${b}`;
+            return solveItem(v, expr, fmtF(ans),
+                [fmtF(F(a, b)), fmtF(F(b - a)), fmtF(F(a * b))], near(ans),
+                [
+                    `What is done to ${v}? It is multiplied by ${a}.`,
+                    `Undo it: divide both sides by ${a}.`,
+                    `${v} = ${b} ÷ ${a} = ${fmtF(ans)}`,
+                    `Check: ${a} × ${fmtF(ans)} = ${b} ✓`,
+                ]);
+        },
+        // a/5 = 12, 4 = a/3
+        divOne() {
+            const v = pick(LETTERS);
+            const a = rnd(2, 12), b = rnd(2, 15);
+            const ans = F(a * b);
+            const flip = Math.random() < 0.3;
+            const expr = flip ? `${b} = ${v}/${a}` : `${v}/${a} = ${b}`;
+            return solveItem(v, expr, fmtF(ans),
+                [fmtF(F(b, a)), fmtF(F(b - a)), fmtF(F(b + a))], near(ans),
+                [
+                    `What is done to ${v}? It is divided by ${a}.`,
+                    `Undo it: multiply both sides by ${a}.`,
+                    `${v} = ${b} × ${a} = ${fmtF(ans)}`,
+                    `Check: ${fmtF(ans)} ÷ ${a} = ${b} ✓`,
+                ]);
+        },
+        // n + 9 = 4, n − 6 = 15
+        addSubOne() {
+            const v = pick(LETTERS);
+            const k = nz(-15, 20), c = rnd(-10, 30);
+            const ans = c - k;
+            if (k === 0 || ans === 0) return null;
+            const expr = `${plusTerm(v, k)} = ${fmt(c)}`;
+            const undo = k > 0 ? `subtract ${k} from` : `add ${-k} to`;
+            return solveItem(v, expr, fmt(ans),
+                [fmt(c + k), fmt(-ans), fmt(-(c + k))], near(F(ans)),
+                [
+                    `What is done to ${v}? ${k > 0 ? `${k} is added` : `${-k} is subtracted`}.`,
+                    `Undo it: ${undo} both sides.`,
+                    `${v} = ${fmt(c)} ${k > 0 ? M : '+'} ${Math.abs(k)} = ${fmt(ans)}`,
+                    `Check: ${fmt(ans)} ${k > 0 ? '+' : M} ${Math.abs(k)} = ${fmt(c)} ✓`,
+                ]);
+        },
+        // t − 2.1 = 0, y + 1.5 = 4.2  (decimals, in tenths)
+        decimalOne() {
+            const v = pick(LETTERS);
+            const k = nz(-60, 60), c = rnd(0, 80);
+            if (k % 10 === 0) return null; // keep it a real decimal
+            const ans = c - k;
+            const expr = `${v} ${k < 0 ? M : '+'} ${fmtT(Math.abs(k))} = ${fmtT(c)}`;
+            return solveItem(v, expr, fmtT(ans),
+                [fmtT(c + k), fmtT(-ans), fmtT(ans + 10), fmtT(ans - 1)], [fmtT(ans + 1), fmtT(ans - 10)],
+                [
+                    `What is done to ${v}? ${fmtT(Math.abs(k))} is ${k < 0 ? 'subtracted' : 'added'}.`,
+                    `Undo it: ${k < 0 ? 'add' : 'subtract'} ${fmtT(Math.abs(k))} ${k < 0 ? 'to' : 'from'} both sides.`,
+                    `${v} = ${fmtT(c)} ${k < 0 ? '+' : M} ${fmtT(Math.abs(k))} = ${fmtT(ans)}`,
+                    `Check: ${fmtT(ans)} ${k < 0 ? M : '+'} ${fmtT(Math.abs(k))} = ${fmtT(c)} ✓`,
+                ]);
+        },
+        // ½ + n = ¾
+        fractionOne() {
+            const v = pick(LETTERS);
+            const fam = pick([[2, 4, 8], [2, 3, 6]]);
+            const p = F(rnd(1, 7), pick(fam)), q = F(rnd(1, 7), pick(fam));
+            if (p.n >= p.d || q.n >= q.d) return null; // proper fractions only
+            const ans = fsub(q, p);
+            if (ans.n <= 0) return null;
+            const sP = fmtF(p), sQ = fmtF(q);
+            // classic slip: subtract tops and bottoms (¾ − ½ "=" 2/2)
+            const topsBottoms = q.d !== p.d ? fmtF(F(Math.abs(q.n - p.n), Math.abs(q.d - p.d))) : null;
+            const lcd = (p.d * q.d) / gcd(p.d, q.d);
+            return solveItem(v, `${sP} + ${v} = ${sQ}`, fmtF(ans),
+                [fmtF(fadd(q, p)), topsBottoms, fmtF(fsub(p, q))],
+                [fmtF(fadd(ans, F(1, ans.d))), fmtF(fadd(ans, F(1, 2))), fmtF(fmul(ans, F(2)))],
+                [
+                    `What is done to ${v}? ${sP} is added.`,
+                    `Undo it: subtract ${sP} from both sides: ${v} = ${sQ} ${M} ${sP}`,
+                    `Use a common denominator (${lcd}): ${q.n * lcd / q.d}/${lcd} ${M} ${p.n * lcd / p.d}/${lcd} = ${q.n * lcd / q.d - p.n * lcd / p.d}/${lcd} = ${fmtF(ans)}`,
+                    `Check: ${sP} + ${fmtF(ans)} = ${sQ} ✓`,
+                ]);
+        },
+        // ⅖a = 25  -> multiply by the reciprocal 5/2
+        fracCoef() {
+            const v = pick(LETTERS);
+            const c = F(...pick([[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [1, 2], [1, 3], [1, 4], [3, 8], [5, 8]]));
+            const b = rnd(2, 30);
+            const ans = fdiv(F(b), c);
+            const sc = fmtF(c);
+            return solveItem(v, `${sc}${v} = ${b}`, fmtF(ans),
+                [fmtF(fmul(F(b), c)), fmtF(F(b * c.d)), fmtF(F(b * c.n))], near(ans),
+                [
+                    `What is done to ${v}? It is multiplied by ${sc}.`,
+                    `Undo it: multiply both sides by the reciprocal, ${c.d}/${c.n}.`,
+                    `${v} = ${b} × ${c.d}/${c.n} = ${b * c.d}/${c.n} = ${fmtF(ans)}`,
+                    `Check: ${sc} × ${fmtF(ans)} = ${b} ✓`,
+                ]);
+        },
+        // 9c + 1 = 10, 6 + 4x = 34, 4p − 3 = 17, 8 = 3a − 4
+        twoStepMul() {
+            const v = pick(LETTERS);
+            const a = rnd(2, 9), ans = Math.random() < 0.2 ? -rnd(1, 9) : rnd(1, 12), b = nz(-15, 15);
+            const c = a * ans + b;
+            const form = pick(['ax+b', 'ax+b', 'b+ax', 'c=ax+b']);
+            const left = form === 'b+ax' && b > 0 ? `${b} + ${a}${v}` : plusTerm(`${a}${v}`, b);
+            const expr = form === 'c=ax+b' ? `${fmt(c)} = ${left}` : `${left} = ${fmt(c)}`;
+            const undo = b > 0 ? `subtract ${b} from` : `add ${-b} to`;
+            return solveItem(v, expr, fmt(ans),
+                [fmtF(F(c - b)), fmtF(F(c + b, a)), fmt(-ans)], near(F(ans)),
+                [
+                    `Undo adding or subtracting first: ${undo} both sides.`,
+                    `${a}${v} = ${fmt(c - b)}`,
+                    `Then undo the multiplying: divide both sides by ${a}.`,
+                    `${v} = ${fmt(c - b)} ÷ ${a} = ${fmt(ans)}`,
+                    `Check: ${a}(${fmt(ans)})${b < 0 ? ` ${M} ${-b}` : ` + ${b}`} = ${fmt(c)} ✓`,
+                ]);
+        },
+        // m/5 + 9 = 11, 2 = x/4 − 4
+        twoStepDiv() {
+            const v = pick(LETTERS);
+            const a = rnd(2, 9), q = rnd(1, 12), b = nz(-12, 12);
+            const c = q + b, ans = q * a;
+            const flip = Math.random() < 0.3;
+            const left = plusTerm(`${v}/${a}`, b);
+            const expr = flip ? `${fmt(c)} = ${left}` : `${left} = ${fmt(c)}`;
+            const undo = b > 0 ? `subtract ${b} from` : `add ${-b} to`;
+            return solveItem(v, expr, fmt(ans),
+                [fmtF(F(c - b, a)), fmt(c * a - b), fmt((c + b) * a), fmt(c - b)], near(F(ans)),
+                [
+                    `Undo adding or subtracting first: ${undo} both sides.`,
+                    `${v}/${a} = ${fmt(q)}`,
+                    `Then undo the dividing: multiply both sides by ${a}.`,
+                    `${v} = ${fmt(q)} × ${a} = ${fmt(ans)}`,
+                    `Check: ${fmt(ans)} ÷ ${a}${b < 0 ? ` ${M} ${-b}` : ` + ${b}`} = ${fmt(c)} ✓`,
+                ]);
+        },
+        // (a + 4)/5 = 7, (n − 31)/4 = 2
+        groupDiv() {
+            const v = pick(LETTERS);
+            const a = rnd(2, 8), c = rnd(2, 12), b = nz(-35, 15);
+            const ans = c * a - b;
+            if (ans <= 0) return null;
+            const expr = `(${plusTerm(v, b)})/${a} = ${c}`;
+            const undo = b > 0 ? `subtract ${b} from` : `add ${-b} to`;
+            return solveItem(v, expr, fmt(ans),
+                [fmt(c * a + b), fmt((c - b) * a), fmt(c - b)], near(F(ans)),
+                [
+                    `The whole top (${plusTerm(v, b)}) is divided by ${a}, so undo that first: multiply both sides by ${a}.`,
+                    `${plusTerm(v, b)} = ${c * a}`,
+                    `Then ${undo} both sides: ${v} = ${fmt(ans)}`,
+                    `Check: (${fmt(ans)}${b < 0 ? ` ${M} ${-b}` : ` + ${b}`}) ÷ ${a} = ${c * a} ÷ ${a} = ${c} ✓`,
+                ]);
+        },
+        // 4(n + 3) = 16
+        distribute() {
+            const v = pick(LETTERS);
+            const a = rnd(2, 6), b = nz(-6, 8), k = rnd(1, 10);
+            const ans = k - b;
+            if (ans === 0) return null;
+            const c = a * k;
+            const expr = `${a}(${plusTerm(v, b)}) = ${c}`;
+            return solveItem(v, expr, fmt(ans),
+                [fmt(k + b), fmtF(F(c - b, a)), fmt(c - a * b)], near(F(ans)),
+                [
+                    `Distribute the ${a}: ${plusTerm(`${a}${v}`, a * b)} = ${c}`,
+                    `${a * b > 0 ? `Subtract ${a * b} from` : `Add ${-a * b} to`} both sides: ${a}${v} = ${fmt(c - a * b)}`,
+                    `Divide both sides by ${a}: ${v} = ${fmt(ans)}`,
+                    `Another way: divide both sides by ${a} first: ${plusTerm(v, b)} = ${k}, so ${v} = ${fmt(ans)}`,
+                    `Check: ${a}(${fmt(ans)}${b < 0 ? ` ${M} ${-b}` : ` + ${b}`}) = ${a} × ${k} = ${c} ✓`,
+                ]);
+        },
+        // 2 · 9 = 8 + w, w/9 = 9 − 8, 2 · 12 = p/8, 10 + 9 = 3p
+        simplifyFirst() {
+            const v = pick(LETTERS);
+            const kind = pick(['prodPlus', 'divDiff', 'prodDiv', 'sumMul']);
+            if (kind === 'prodPlus') {
+                const p = rnd(2, 9), q = rnd(2, 12), r = rnd(1, p * q - 1);
+                const s = p * q, ans = s - r;
+                return solveItem(v, `${p} · ${q} = ${r} + ${v}`, fmt(ans),
+                    [fmt(s + r), fmt(p + q - r), fmt(r - s)], near(F(ans)),
+                    [
+                        `Simplify first: ${p} · ${q} = ${s}, so ${s} = ${r} + ${v}`,
+                        `Undo adding ${r}: subtract ${r} from both sides.`,
+                        `${v} = ${s} ${M} ${r} = ${fmt(ans)}`,
+                        `Check: ${r} + ${fmt(ans)} = ${s} ✓`,
+                    ]);
+            }
+            if (kind === 'divDiff') {
+                const a = rnd(2, 9), q = rnd(1, 8), p = q + rnd(1, 9);
+                const d = p - q, ans = a * d;
+                return solveItem(v, `${v}/${a} = ${p} ${M} ${q}`, fmt(ans),
+                    [fmtF(F(d, a)), fmt(a * p - q), fmt(d)], near(F(ans)),
+                    [
+                        `Simplify first: ${p} ${M} ${q} = ${d}, so ${v}/${a} = ${d}`,
+                        `Undo dividing by ${a}: multiply both sides by ${a}.`,
+                        `${v} = ${d} × ${a} = ${fmt(ans)}`,
+                        `Check: ${fmt(ans)} ÷ ${a} = ${d} ✓`,
+                    ]);
+            }
+            if (kind === 'prodDiv') {
+                const p = rnd(2, 5), q = rnd(2, 12), a = rnd(2, 9);
+                const s = p * q, ans = s * a;
+                return solveItem(v, `${p} · ${q} = ${v}/${a}`, fmt(ans),
+                    [fmtF(F(s, a)), fmt(s + a), fmt(s - a)], near(F(ans)),
+                    [
+                        `Simplify first: ${p} · ${q} = ${s}, so ${s} = ${v}/${a}`,
+                        `Undo dividing by ${a}: multiply both sides by ${a}.`,
+                        `${v} = ${s} × ${a} = ${fmt(ans)}`,
+                        `Check: ${fmt(ans)} ÷ ${a} = ${s} ✓`,
+                    ]);
+            }
+            // sumMul: 10 + 9 = 3p  (answer can be a fraction like 6⅓)
+            const a = pick([2, 3, 4, 5, 6, 8]), p = rnd(2, 15), q = rnd(2, 15);
+            const s = p + q, ans = F(s, a);
+            return solveItem(v, `${p} + ${q} = ${a}${v}`, fmtF(ans),
+                [fmt(s * a), fmt(s - a), fmtF(F(a, s))], near(ans),
+                [
+                    `Simplify first: ${p} + ${q} = ${s}, so ${s} = ${a}${v}`,
+                    `Undo multiplying by ${a}: divide both sides by ${a}.`,
+                    `${v} = ${s} ÷ ${a} = ${fmtF(ans)}`,
+                    `Check: ${a} × ${fmtF(ans)} = ${s} ✓`,
+                ]);
+        },
+    };
+
     // Problem mixes for each quiz (heavier on the sign-change problems).
     const PLANS = {
         integers: [
@@ -300,6 +589,12 @@
             [DISTRIBUTIVE.negMinus, 1], [DISTRIBUTIVE.negate, 1], [DISTRIBUTIVE.subParen, 2],
             [DISTRIBUTIVE.combine, 1], [DISTRIBUTIVE.gcfNumbers, 1], [DISTRIBUTIVE.factorX, 1],
             [DISTRIBUTIVE.mental, 1], [DISTRIBUTIVE.evaluate, 1],
+        ],
+        equations: [
+            [EQUATIONS.mulOne, 2], [EQUATIONS.divOne, 2], [EQUATIONS.addSubOne, 1],
+            [EQUATIONS.decimalOne, 1], [EQUATIONS.fractionOne, 1], [EQUATIONS.fracCoef, 1],
+            [EQUATIONS.twoStepMul, 2], [EQUATIONS.twoStepDiv, 1], [EQUATIONS.groupDiv, 1],
+            [EQUATIONS.distribute, 1], [EQUATIONS.simplifyFirst, 2],
         ],
     };
 
@@ -324,5 +619,6 @@
     lists.push(
         { id: 'math-integers', subject: 'Math', title: 'Adding & Subtracting Integers', generator: 'integers', count: 12 },
         { id: 'math-distributive', subject: 'Math', title: 'Distributive Property', generator: 'distributive', count: 12 },
+        { id: 'math-equations', subject: 'Math', title: 'One- & Two-Step Equations', generator: 'equations', count: 15 },
     );
 })();
