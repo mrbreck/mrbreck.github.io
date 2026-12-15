@@ -431,7 +431,8 @@
                 [
                     `What is done to ${v}? ${sP} is added.`,
                     `Undo it: subtract ${sP} from both sides: ${v} = ${sQ} ${M} ${sP}`,
-                    `Use a common denominator (${lcd}): ${q.n * lcd / q.d}/${lcd} ${M} ${p.n * lcd / p.d}/${lcd} = ${q.n * lcd / q.d - p.n * lcd / p.d}/${lcd} = ${fmtF(ans)}`,
+                    `Use a common denominator (${lcd}): ${q.n * lcd / q.d}/${lcd} ${M} ${p.n * lcd / p.d}/${lcd} = ${q.n * lcd / q.d - p.n * lcd / p.d}/${lcd}`
+                        + (ans.d !== lcd ? ` = ${fmtF(ans)} (simplified)` : ''),
                     `Check: ${sP} + ${fmtF(ans)} = ${sQ} ✓`,
                 ]);
         },

@@ -463,7 +463,27 @@
             font-variant-numeric: tabular-nums;
         }
         .math-choices .choice span { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
-        .vf { font-size: 1.3em; line-height: 1; }
+        /* Stacked fractions in math problems */
+        .frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            margin: 0 0.12em;
+            font-size: 0.88em;
+            line-height: 1.15;
+            text-align: center;
+        }
+        .frac-num { border-bottom: 0.09em solid currentColor; padding: 0 0.2em 0.05em; }
+        .frac-den { padding: 0.05em 0.2em 0; }
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+        }
         .steps {
             margin-top: 12px;
             padding: 10px 14px;
@@ -2260,9 +2280,28 @@
             cloze: 'Drop-down', sort: 'Sort', order: 'Put in order',
         };
 
-        // Fraction characters (½ ⅓ ¾ …) render tiny in most fonts; enlarge them.
-        // Runs on already-escaped HTML and only wraps those characters.
-        const bigFractions = html => html.replace(/[\u00bc-\u00be\u2150-\u215e]/g, '<span class="vf">$&</span>');
+        // Math text: draw every fraction stacked, numerator over a bar over
+        // the denominator, like on paper. Handles "a/5", "(a + 4)/5", "100/3"
+        // and fraction characters (½, ⅖a, 62½). Runs on already-escaped
+        // HTML; only used for math problems (science text can have slashes).
+        const VULGAR_PARTS = {
+            '\u00bd': [1, 2], '\u2153': [1, 3], '\u2154': [2, 3], '\u00bc': [1, 4], '\u00be': [3, 4],
+            '\u2155': [1, 5], '\u2156': [2, 5], '\u2157': [3, 5], '\u2158': [4, 5],
+            '\u2159': [1, 6], '\u215a': [5, 6], '\u215b': [1, 8], '\u215c': [3, 8], '\u215d': [5, 8], '\u215e': [7, 8],
+        };
+        // The hidden "/" keeps it readable for screen readers and copy/paste.
+        const hid = t => `<span class="sr-only">${t}</span>`;
+        const stacked = (num, den, numParen = false, denParen = false) =>
+            `<span class="frac"><span class="frac-num">${numParen ? hid('(') : ''}${num}${numParen ? hid(')') : ''}</span>`
+            + `${hid('/')}<span class="frac-den">${denParen ? hid('(') : ''}${den}${denParen ? hid(')') : ''}</span></span>`;
+        const FRAC_TERM = String.raw`\([^()]*\)|[A-Za-z0-9]+(?:\.[0-9]+)?`;
+        const SLASH_FRAC = new RegExp(`(${FRAC_TERM})/(${FRAC_TERM})`, 'g');
+        const unparen = t => (t.startsWith('(') && t.endsWith(')') ? t.slice(1, -1) : t);
+        function mathText(html) {
+            return html
+                .replace(SLASH_FRAC, (_, n, d) => stacked(unparen(n), unparen(d), unparen(n) !== n, unparen(d) !== d))
+                .replace(/[\u00bc-\u00be\u2150-\u215e]/g, ch => stacked(...VULGAR_PARTS[ch]));
+        }
 
         function mcChoicesHtml(p, name, idx, part) {
             return p.choices.map((choice, cIdx) => {
@@ -2279,7 +2318,7 @@
                     <label class="${cls}">
                         <input type="radio" name="${name}" data-mx="mc" data-idx="${idx}" data-part="${part}" value="${cIdx}"
                             ${isSelected ? 'checked' : ''} ${state.graded ? 'disabled' : ''}>
-                        <span>${bigFractions(escapeHtml(choice))}</span>${mark}
+                        <span>${p.expr !== undefined ? mathText(escapeHtml(choice)) : escapeHtml(choice)}</span>${mark}
                     </label>`;
             }).join('');
         }
@@ -2291,12 +2330,12 @@
             let body = '';
 
             if (q.type === 'mc') {
-                const expr = q.expr ? `<span class="math-expr">${bigFractions(escapeHtml(q.expr))}</span>` : '';
+                const expr = q.expr ? `<span class="math-expr">${mathText(escapeHtml(q.expr))}</span>` : '';
                 body = `<p class="definition">${escapeHtml(q.q)}${expr}</p>
                         <div class="choices${q.expr !== undefined ? ' math-choices' : ''}">${mcChoicesHtml(q, `m${idx}`, idx, '')}</div>`;
                 // Worked solution once graded: open when missed, tucked away when right.
                 if (g && q.steps) {
-                    const list = `<ol>${q.steps.map(st => `<li>${bigFractions(escapeHtml(st))}</li>`).join('')}</ol>`;
+                    const list = `<ol>${q.steps.map(st => `<li>${mathText(escapeHtml(st))}</li>`).join('')}</ol>`;
                     body += mcRight(q)
                         ? `<details class="steps"><summary>See the steps</summary>${list}</details>`
                         : `<div class="steps open"><div class="steps-title">How to solve it</div>${list}</div>`;
