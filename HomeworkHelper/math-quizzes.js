@@ -302,22 +302,30 @@
     const fdiv = (a, b) => (b.n === 0 ? null : F(a.n * b.d, a.d * b.n));
     const fneg = a => F(-a.n, a.d);
 
-    const VULGAR = {
-        '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾',
-        '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘',
-        '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞',
-    };
-    // 62½, −1¾, ⅔; null if the fraction has no neat symbol (e.g. sevenths)
+    // Fractions are written {n/d}; the page draws them stacked (numerator
+    // over a bar over denominator). Mixed numbers: 62{1/2}. Negative: −{3/4}.
+    const frac = (n, d) => `{${n}/${d}}`;
     function fmtF(f) {
         if (!f) return null;
         const n = Math.abs(f.n), whole = Math.floor(n / f.d), rem = n % f.d;
-        let s = String(whole);
-        if (rem) {
-            const v = VULGAR[`${rem}/${f.d}`];
-            if (!v) return null;
-            s = (whole ? String(whole) : '') + v;
-        }
+        const s = rem ? `${whole || ''}${frac(rem, f.d)}` : String(whole);
         return (f.n < 0 ? M : '') + s;
+    }
+
+    // Steps for a/b × c/d the way it's done in class: cross-cancel the
+    // diagonals, then multiply straight across. Inputs are in lowest terms,
+    // so the result is too.
+    function crossCancel(a, b, c, d) {
+        const g1 = gcd(a, d), g2 = gcd(b, c);
+        const lines = [];
+        if (g1 > 1) lines.push(`Cross-cancel ${a} and ${d}: both divide by ${g1}, so ${a} → ${a / g1} and ${d} → ${d / g1}`);
+        if (g2 > 1) lines.push(`Cross-cancel ${b} and ${c}: both divide by ${g2}, so ${b} → ${b / g2} and ${c} → ${c / g2}`);
+        const A = a / g1, B = b / g2, C = c / g2, D = d / g1;
+        const top = A * C, bot = B * D;
+        const across = bot === 1 ? String(top) : frac(top, bot);
+        const mixed = bot !== 1 && top > bot ? ` = ${fmtF(F(top, bot))}` : '';
+        lines.push(`Multiply straight across: ${frac(A, B)} × ${frac(C, D)} = ${across}${mixed}`);
+        return lines;
     }
     // tenths as integers: 21 -> "2.1", -5 -> "−0.5", 30 -> "3"
     const fmtT = v => (v < 0 ? M : '') + (Math.abs(v) / 10).toFixed(1).replace(/\.0$/, '');
@@ -355,12 +363,18 @@
             const ans = F(b, a);
             const flip = Math.random() < 0.3;
             const expr = flip ? `${b} = ${a}${v}` : `${a}${v} = ${b}`;
+            const work = ans.d === 1
+                ? [`Undo it: divide both sides by ${a}.`, `${v} = ${b} ÷ ${a} = ${fmtF(ans)}`]
+                : [
+                    `Undo it: divide both sides by ${a}, which is the same as multiplying by ${frac(1, a)}.`,
+                    `${v} = ${frac(b, 1)} × ${frac(1, a)}`,
+                    ...crossCancel(b, 1, 1, a),
+                ];
             return solveItem(v, expr, fmtF(ans),
                 [fmtF(F(a, b)), fmtF(F(b - a)), fmtF(F(a * b))], near(ans),
                 [
                     `What is done to ${v}? It is multiplied by ${a}.`,
-                    `Undo it: divide both sides by ${a}.`,
-                    `${v} = ${b} ÷ ${a} = ${fmtF(ans)}`,
+                    ...work,
                     `Check: ${a} × ${fmtF(ans)} = ${b} ✓`,
                 ]);
         },
@@ -375,7 +389,7 @@
                 [fmtF(F(b, a)), fmtF(F(b - a)), fmtF(F(b + a))], near(ans),
                 [
                     `What is done to ${v}? It is divided by ${a}.`,
-                    `Undo it: multiply both sides by ${a}.`,
+                    `Undo it: multiply both sides by ${frac(a, 1)}. On the left, the ${a}s cancel.`,
                     `${v} = ${b} × ${a} = ${fmtF(ans)}`,
                     `Check: ${fmtF(ans)} ÷ ${a} = ${b} ✓`,
                 ]);
@@ -403,11 +417,16 @@
             const k = nz(-60, 60), c = rnd(0, 80);
             if (k % 10 === 0) return null; // keep it a real decimal
             const ans = c - k;
-            const expr = `${v} ${k < 0 ? M : '+'} ${fmtT(Math.abs(k))} = ${fmtT(c)}`;
+            const plusNeg = k < 0 && Math.random() < 0.5; // written like t + (−2.1) = 0
+            const expr = plusNeg
+                ? `${v} + (${fmtT(k)}) = ${fmtT(c)}`
+                : `${v} ${k < 0 ? M : '+'} ${fmtT(Math.abs(k))} = ${fmtT(c)}`;
             return solveItem(v, expr, fmtT(ans),
                 [fmtT(c + k), fmtT(-ans), fmtT(ans + 10), fmtT(ans - 1)], [fmtT(ans + 1), fmtT(ans - 10)],
                 [
-                    `What is done to ${v}? ${fmtT(Math.abs(k))} is ${k < 0 ? 'subtracted' : 'added'}.`,
+                    plusNeg
+                        ? `Adding ${fmtT(k)} is the same as subtracting ${fmtT(-k)}.`
+                        : `What is done to ${v}? ${fmtT(Math.abs(k))} is ${k < 0 ? 'subtracted' : 'added'}.`,
                     `Undo it: ${k < 0 ? 'add' : 'subtract'} ${fmtT(Math.abs(k))} ${k < 0 ? 'to' : 'from'} both sides.`,
                     `${v} = ${fmtT(c)} ${k < 0 ? '+' : M} ${fmtT(Math.abs(k))} = ${fmtT(ans)}`,
                     `Check: ${fmtT(ans)} ${k < 0 ? M : '+'} ${fmtT(Math.abs(k))} = ${fmtT(c)} ✓`,
@@ -436,20 +455,48 @@
                     `Check: ${sP} + ${fmtF(ans)} = ${sQ} ✓`,
                 ]);
         },
-        // ⅖a = 25  -> multiply by the reciprocal 5/2
+        // (2/5)a = 25 -> 62½;  (3/4)x = 12 -> cross-cancel 12 and 3 -> 16
         fracCoef() {
             const v = pick(LETTERS);
-            const c = F(...pick([[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [1, 2], [1, 3], [1, 4], [3, 8], [5, 8]]));
-            const b = rnd(2, 30);
+            const c = F(...pick([[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [1, 2], [1, 3], [1, 4],
+                [3, 8], [5, 8], [5, 6], [2, 7], [4, 7], [3, 10], [4, 9]]));
+            // Most of the time the number shares a factor with the top, so it cross-cancels.
+            const b = Math.random() < 0.7 && c.n > 1 ? c.n * rnd(1, 9) : rnd(2, 30);
+            if (b < 2) return null;
             const ans = fdiv(F(b), c);
             const sc = fmtF(c);
             return solveItem(v, `${sc}${v} = ${b}`, fmtF(ans),
                 [fmtF(fmul(F(b), c)), fmtF(F(b * c.d)), fmtF(F(b * c.n))], near(ans),
                 [
                     `What is done to ${v}? It is multiplied by ${sc}.`,
-                    `Undo it: multiply both sides by the reciprocal, ${c.d}/${c.n}.`,
-                    `${v} = ${b} × ${c.d}/${c.n} = ${b * c.d}/${c.n} = ${fmtF(ans)}`,
+                    `Undo it: multiply both sides by the reciprocal (flip it): ${frac(c.d, c.n)}`,
+                    `${v} = ${frac(b, 1)} × ${frac(c.d, c.n)}`,
+                    ...crossCancel(b, 1, c.d, c.n),
                     `Check: ${sc} × ${fmtF(ans)} = ${b} ✓`,
+                ]);
+        },
+        // (2/3)x = 4/9 -> flip, cross-cancel both diagonals -> 2/3
+        fracBoth() {
+            const v = pick(LETTERS);
+            const c = F(rnd(1, 9), rnd(2, 10)), r = F(rnd(1, 11), rnd(2, 12));
+            if (c.n >= c.d || r.n >= r.d) return null; // proper fractions
+            if (gcd(r.n, c.n) === 1 && gcd(r.d, c.d) === 1) return null; // must have something to cancel
+            if (r.n === c.n && r.d === c.d) return null; // (7/10)w = 7/10 is too easy
+            const ans = fdiv(r, c);
+            const sc = fmtF(c), sr = fmtF(r);
+            return solveItem(v, `${sc}${v} = ${sr}`, fmtF(ans),
+                [
+                    fmtF(fmul(r, c)),           // multiplied by the fraction instead of flipping
+                    fmtF(fdiv(c, r)),           // flipped the wrong fraction
+                    fmtF(F(r.n * c.d, r.d)),    // only used the bottom of the reciprocal
+                ],
+                [fmtF(fadd(ans, F(1))), fmtF(fmul(ans, F(2))), fmtF(fadd(ans, F(1, ans.d)))],
+                [
+                    `What is done to ${v}? It is multiplied by ${sc}.`,
+                    `Undo it: multiply both sides by the reciprocal (flip it): ${frac(c.d, c.n)}`,
+                    `${v} = ${frac(r.n, r.d)} × ${frac(c.d, c.n)}`,
+                    ...crossCancel(r.n, r.d, c.d, c.n),
+                    `Check: ${sc} × ${fmtF(ans)} = ${sr} ✓`,
                 ]);
         },
         // 9c + 1 = 10, 6 + 4x = 34, 4p − 3 = 17, 8 = 3a − 4
@@ -485,7 +532,7 @@
                 [
                     `Undo adding or subtracting first: ${undo} both sides.`,
                     `${v}/${a} = ${fmt(q)}`,
-                    `Then undo the dividing: multiply both sides by ${a}.`,
+                    `Then undo the dividing: multiply both sides by ${frac(a, 1)}. The ${a}s cancel.`,
                     `${v} = ${fmt(q)} × ${a} = ${fmt(ans)}`,
                     `Check: ${fmt(ans)} ÷ ${a}${b < 0 ? ` ${M} ${-b}` : ` + ${b}`} = ${fmt(c)} ✓`,
                 ]);
@@ -496,12 +543,13 @@
             const a = rnd(2, 8), c = rnd(2, 12), b = nz(-35, 15);
             const ans = c * a - b;
             if (ans <= 0) return null;
-            const expr = `(${plusTerm(v, b)})/${a} = ${c}`;
+            const left = `(${plusTerm(v, b)})/${a}`;
+            const expr = Math.random() < 0.3 ? `${c} = ${left}` : `${left} = ${c}`;
             const undo = b > 0 ? `subtract ${b} from` : `add ${-b} to`;
             return solveItem(v, expr, fmt(ans),
                 [fmt(c * a + b), fmt((c - b) * a), fmt(c - b)], near(F(ans)),
                 [
-                    `The whole top (${plusTerm(v, b)}) is divided by ${a}, so undo that first: multiply both sides by ${a}.`,
+                    `The whole top (${plusTerm(v, b)}) is divided by ${a}, so undo that first: multiply both sides by ${frac(a, 1)}. The ${a}s cancel.`,
                     `${plusTerm(v, b)} = ${c * a}`,
                     `Then ${undo} both sides: ${v} = ${fmt(ans)}`,
                     `Check: (${fmt(ans)}${b < 0 ? ` ${M} ${-b}` : ` + ${b}`}) ÷ ${a} = ${c * a} ÷ ${a} = ${c} ✓`,
@@ -514,7 +562,8 @@
             const ans = k - b;
             if (ans === 0) return null;
             const c = a * k;
-            const expr = `${a}(${plusTerm(v, b)}) = ${c}`;
+            const left = `${a}(${plusTerm(v, b)})`;
+            const expr = Math.random() < 0.3 ? `${c} = ${left}` : `${left} = ${c}`;
             return solveItem(v, expr, fmt(ans),
                 [fmt(k + b), fmtF(F(c - b, a)), fmt(c - a * b)], near(F(ans)),
                 [
@@ -592,10 +641,12 @@
             [DISTRIBUTIVE.mental, 1], [DISTRIBUTIVE.evaluate, 1],
         ],
         equations: [
-            [EQUATIONS.mulOne, 2], [EQUATIONS.divOne, 2], [EQUATIONS.addSubOne, 1],
-            [EQUATIONS.decimalOne, 1], [EQUATIONS.fractionOne, 1], [EQUATIONS.fracCoef, 1],
-            [EQUATIONS.twoStepMul, 2], [EQUATIONS.twoStepDiv, 1], [EQUATIONS.groupDiv, 1],
-            [EQUATIONS.distribute, 1], [EQUATIONS.simplifyFirst, 2],
+            [EQUATIONS.mulOne, 1], [EQUATIONS.divOne, 1], [EQUATIONS.addSubOne, 1],
+            [EQUATIONS.decimalOne, 1], [EQUATIONS.fractionOne, 1],
+            [EQUATIONS.fracCoef, 2], [EQUATIONS.fracBoth, 2],          // cross-cancel
+            [EQUATIONS.twoStepMul, 2], [EQUATIONS.twoStepDiv, 1],
+            [EQUATIONS.groupDiv, 2], [EQUATIONS.distribute, 2],        // parentheses
+            [EQUATIONS.simplifyFirst, 2],
         ],
     };
 
@@ -620,6 +671,6 @@
     lists.push(
         { id: 'math-integers', subject: 'Math', title: 'Adding & Subtracting Integers', generator: 'integers', count: 12 },
         { id: 'math-distributive', subject: 'Math', title: 'Distributive Property', generator: 'distributive', count: 12 },
-        { id: 'math-equations', subject: 'Math', title: 'One- & Two-Step Equations', generator: 'equations', count: 15 },
+        { id: 'math-equations', subject: 'Math', title: 'One- & Two-Step Equations', generator: 'equations', count: 18 },
     );
 })();

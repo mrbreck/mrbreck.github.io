@@ -2299,6 +2299,7 @@
         const unparen = t => (t.startsWith('(') && t.endsWith(')') ? t.slice(1, -1) : t);
         function mathText(html) {
             return html
+                .replace(/\{(\d+)\/(\d+)\}/g, (_, n, d) => stacked(n, d)) // {3/4} from the generator
                 .replace(SLASH_FRAC, (_, n, d) => stacked(unparen(n), unparen(d), unparen(n) !== n, unparen(d) !== d))
                 .replace(/[\u00bc-\u00be\u2150-\u215e]/g, ch => stacked(...VULGAR_PARTS[ch]));
         }
